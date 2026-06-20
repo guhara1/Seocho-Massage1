@@ -565,12 +565,23 @@ th { background: var(--panel-2); color: var(--gold-soft); font-family: var(--ser
 }
 .footer-copy { font-size: 0.78rem; opacity: 0.75; margin: 0; }
 .footer-note { font-size: 0.76rem; opacity: 0.55; margin: 0; }
-.footer-made {
-  font-size: 0.76rem; color: var(--text-dim);
-  border: 1px solid var(--line); border-radius: 16px;
-  padding: 4px 14px; white-space: nowrap; transition: 0.15s;
+/* 푸터 오렌지 텔레그램 버튼 — 제휴문의 / 웹사이트 제작문의 */
+.footer-cta-group { display: flex; gap: 10px; flex-wrap: wrap; }
+.footer-cta-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 0.82rem; font-weight: 800; letter-spacing: 0.02em;
+  color: #fff; white-space: nowrap;
+  padding: 9px 18px; border-radius: 22px;
+  background: linear-gradient(135deg, #ff9a45, #f47314 60%, #e2620a);
+  border: 1px solid rgba(255, 180, 120, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 235, 210, 0.45), 0 6px 18px rgba(226, 98, 10, 0.32);
+  transition: transform 0.15s, filter 0.15s, box-shadow 0.15s;
 }
-.footer-made:hover { color: var(--gold-soft); border-color: var(--line-gold); }
+.footer-cta-btn:hover {
+  color: #fff; filter: brightness(1.06); transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 235, 210, 0.55), 0 9px 24px rgba(226, 98, 10, 0.42);
+}
+.footer-cta-btn .tg-ico { font-size: 0.9em; transform: rotate(-12deg); }
 
 @media (max-width: 920px) {
   .footer-grid { grid-template-columns: 1fr 1fr; gap: 28px; padding-top: 36px; }
