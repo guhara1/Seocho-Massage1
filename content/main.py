@@ -3,7 +3,8 @@
 from .site import BASE_URL, BRAND, PHONE, PHONE_DISPLAY
 from .pricing import PRICING
 
-_JSONLD = f"""<script type="application/ld+json">
+_JSONLD = f"""<meta name="naver-site-verification" content="1cb07b563e190319f86bb1d715f84324580426e0" />
+<script type="application/ld+json">
 {{
   "@context": "https://schema.org",
   "@type": "Organization",
