@@ -8,6 +8,7 @@ content/ 패키지의 페이지 정의를 읽어 정적 HTML을 생성한다.
   - sitemap.xml 에는 index 허용 페이지만 포함
   - 지역+역+테마 조합 경로는 생성 자체가 불가능한 구조
 """
+import datetime
 import html
 import os
 import re
@@ -17,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from content import PAGES
-from content.site import (BASE_URL, BRAND, NAV, PHONE, PHONE_DISPLAY)
+from content.site import (BASE_URL, BRAND, NAV, PHONE, PHONE_DISPLAY, INDEXNOW_KEY)
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 MIN_INDEX_CHARS = 2000
@@ -144,6 +145,7 @@ def render_page(page: dict) -> str:
 <meta name="description" content="{desc}">
 {robots}
 <link rel="canonical" href="{canonical}">
+<link rel="alternate" type="application/rss+xml" title="{BRAND} 매거진" href="{BASE_URL.rstrip('/')}/rss.xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{title}">
 <meta property="og:description" content="{desc}">
@@ -255,12 +257,28 @@ def render_page(page: dict) -> str:
 """
 
 
+def _page_date(page: dict, today: str) -> str:
+    """페이지 게시일(YYYY-MM-DD). 매거진 글은 본문 <time datetime>에서, 그 외는 빌드일."""
+    m = re.search(r'datetime="(\d{4}-\d{2}-\d{2})"', page.get("body", ""))
+    return m.group(1) if m else today
+
+
+def _rfc822(date_str: str) -> str:
+    dt = datetime.datetime.strptime(date_str, "%Y-%m-%d").replace(
+        hour=9, tzinfo=datetime.timezone(datetime.timedelta(hours=9))
+    )
+    return dt.strftime("%a, %d %b %Y %H:%M:%S %z")
+
+
 def build() -> None:
     report = []
-    sitemap_urls = []
+    sitemap_entries = []  # (url, lastmod)
+    feed_items = []       # (url, title, desc, date)
+    base = BASE_URL.rstrip("/")
+    today = datetime.date.today().isoformat()
 
     for page in PAGES:
-        path = page["path"]  # "" 또는 "nowon-gu/wolgye-dong/" 형태
+        path = page["path"]
         out_dir = os.path.join(ROOT, path)
         os.makedirs(out_dir, exist_ok=True)
         html_out = render_page(page)
@@ -269,13 +287,19 @@ def build() -> None:
 
         chars = text_length(page["body"])
         noindex = page.get("noindex", False) or chars < MIN_INDEX_CHARS
+        date = _page_date(page, today)
+        url = base + "/" + path
         if not noindex:
-            sitemap_urls.append(BASE_URL.rstrip("/") + "/" + path)
+            sitemap_entries.append((url, date))
+            # 매거진 아티클은 RSS 피드에 포함 (허브 제외)
+            if path.startswith("magazine/") and path != "magazine/":
+                feed_items.append((url, page["title"], page["desc"], date))
         report.append((path or "/", chars, "noindex" if noindex else "index"))
 
-    # sitemap.xml
+    # sitemap.xml (lastmod 포함 — 빠른 재크롤 신호)
     urls = "\n".join(
-        f"  <url><loc>{u}</loc></url>" for u in sitemap_urls
+        f"  <url><loc>{u}</loc><lastmod>{d}</lastmod><changefreq>weekly</changefreq></url>"
+        for u, d in sitemap_entries
     )
     with open(os.path.join(ROOT, "sitemap.xml"), "w", encoding="utf-8") as f:
         f.write(
@@ -284,12 +308,44 @@ def build() -> None:
             f"{urls}\n</urlset>\n"
         )
 
-    # robots.txt
+    # rss.xml (매거진 피드 — 네이버/구글 콘텐츠 발견 가속)
+    feed_items.sort(key=lambda x: x[3], reverse=True)
+    last_build = _rfc822(feed_items[0][3]) if feed_items else _rfc822(today)
+    items_xml = "\n".join(
+        "    <item>"
+        f"<title>{html.escape(t)}</title>"
+        f"<link>{u}</link>"
+        f"<guid isPermaLink=\"true\">{u}</guid>"
+        f"<description>{html.escape(d)}</description>"
+        f"<pubDate>{_rfc822(dt)}</pubDate>"
+        "</item>"
+        for u, t, d, dt in feed_items
+    )
+    with open(os.path.join(ROOT, "rss.xml"), "w", encoding="utf-8") as f:
+        f.write(
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n'
+            "  <channel>\n"
+            f"    <title>{html.escape(BRAND)} 매거진</title>\n"
+            f"    <link>{base}/magazine/</link>\n"
+            f'    <atom:link href="{base}/rss.xml" rel="self" type="application/rss+xml" />\n'
+            "    <description>마사지·휴식·컨디션 관리 가이드</description>\n"
+            "    <language>ko</language>\n"
+            f"    <lastBuildDate>{last_build}</lastBuildDate>\n"
+            f"{items_xml}\n"
+            "  </channel>\n</rss>\n"
+        )
+
+    # robots.txt — 전체 허용 + 사이트맵 명시
     with open(os.path.join(ROOT, "robots.txt"), "w", encoding="utf-8") as f:
         f.write(
             "User-agent: *\nAllow: /\n\n"
-            f"Sitemap: {BASE_URL.rstrip('/')}/sitemap.xml\n"
+            f"Sitemap: {base}/sitemap.xml\n"
         )
+
+    # IndexNow 키 파일 — 도메인 루트에서 키 검증에 사용됨
+    with open(os.path.join(ROOT, f"{INDEXNOW_KEY}.txt"), "w", encoding="utf-8") as f:
+        f.write(INDEXNOW_KEY + "\n")
 
     # .nojekyll (GitHub Pages)
     open(os.path.join(ROOT, ".nojekyll"), "w").close()
@@ -299,7 +355,8 @@ def build() -> None:
     for p, c, r in sorted(report):
         flag = "" if (r == "noindex" or MIN_INDEX_CHARS <= c <= 2500) else "  ⚠"
         print(f"{p.ljust(width)}  {str(c).rjust(5)}  {r}{flag}")
-    print(f"\n{len(report)} pages built, {len(sitemap_urls)} in sitemap.")
+    print(f"\n{len(report)} pages built, {len(sitemap_entries)} in sitemap, "
+          f"{len(feed_items)} in rss.")
 
 
 if __name__ == "__main__":
